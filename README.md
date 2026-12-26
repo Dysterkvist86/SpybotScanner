@@ -3,12 +3,12 @@
 **Portable Multi-Spectrum Network Reconnaissance & Telemetry Node**  
 *802.11 Monitor-Mode Wi-Fi • Passive BLE • Active LAN Discovery • GPS Geotagging • Offline Tactical UI*
 
-[![Python 3.11+](https://shields.io)](https://python.org)
-[![Ansible](https://shields.io)](https://ansible.com)
-[![FastAPI](https://shields.io)](https://tiangolo.com)
-[![Raspberry PI 4B](https://shields.io)](https://raspberrypi.com)
+[Python 3.11+](https://python.org)
+[[Ansible](https://ansible.com)
+[FastAPI](https://tiangolo.com)
+[Raspberry PI 4B](https://raspberrypi.com)
 
-> **Live Visual Showcase & Architecture Walkthrough:** [View Project Page on GitHub Pages](https://github.com/Dysterkvist86/SpybotScanner)
+> **Live Visual Showcase & Architecture Walkthrough:** [View Project Page on GitHub Pages](dysterkvist86.github.io)
 
 ---
 
