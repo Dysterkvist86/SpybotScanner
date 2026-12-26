@@ -1,0 +1,246 @@
+---
+- name: Deploy and configure spybot-scanner
+  hosts: scanners
+  become: true
+
+  vars:
+    app_dir: /home/spybot/spybot-scanner
+    venv_dir: /home/spybot/spybot-scanner/venv
+
+  tasks:
+    # 1. Ensure base directories exist with right ownership
+    - name: Ensure project and data directories exist
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        owner: spybot
+        group: spybot
+        mode: "0755"
+      loop:
+        - "{{ app_dir }}"
+        - "{{ app_dir }}/data"
+
+    - name: Ensure static assets directory exists
+      ansible.builtin.file:
+        path: "{{ app_dir }}/scanner/static"
+        state: directory
+        owner: spybot
+        group: spybot
+        mode: "0755"
+
+    - name: Download Leaflet CSS locally for offline tactical map
+      ansible.builtin.get_url:
+        url: "https://unpkg.com"
+        dest: "{{ app_dir }}/scanner/static/leaflet.css"
+        owner: spybot
+        group: spybot
+        mode: "0644"
+
+    - name: Download Leaflet JS locally for offline tactical map
+      ansible.builtin.get_url:
+        url: "https://unpkg.com"
+        dest: "{{ app_dir }}/scanner/static/leaflet.js"
+        owner: spybot
+        group: spybot
+        mode: "0644"
+
+    # 2. Copy python scanner package from Windows to the Pi
+    - name: Copy scanner Python code
+      ansible.builtin.copy:
+        src: /mnt/d/Jottacloud/Development/NetworkScanner/spybot-scanner/scanner/
+        dest: "{{ app_dir }}/scanner/"
+        owner: spybot
+        group: spybot
+        mode: "0644"
+        directory_mode: "0755"
+      notify:
+        - Restart wifi scanner
+        - Restart ble scanner
+        - Restart web dashboard
+
+    # 3. NetworkManager drop-ins (ignore wlan1 + disable wlan0 powersave for mobile hotspots)
+    - name: Configure NetworkManager to ignore wlan1
+      ansible.builtin.copy:
+        src: files/99-unmanaged-wlan1.conf
+        dest: /etc/NetworkManager/conf.d/99-unmanaged-wlan1.conf
+        mode: "0644"
+      notify: Reload NetworkManager
+
+    - name: Disable Wi-Fi power saving on wlan0 for field hotspot reliability
+      ansible.builtin.copy:
+        dest: /etc/NetworkManager/conf.d/wifi-powersave.conf
+        content: |
+          [connection]
+          wifi.powersave = 2
+        mode: "0644"
+      notify: Reload NetworkManager
+
+    # 4. Copy systemd unit and timer files
+    - name: Install systemd service and timer files
+      ansible.builtin.copy:
+        src: "files/{{ item }}"
+        dest: "/etc/systemd/system/{{ item }}"
+        mode: "0644"
+      loop:
+        - spybot-eth.service
+        - spybot-eth.timer
+        - spybot-wifi.service
+        - spybot-ble.service
+        - spybot-web.service
+      notify:
+        - Reload systemd
+        - Restart wifi scanner
+        - Restart ble scanner
+
+    # 5. Flush handlers now so systemd and NetworkManager apply updates before enabling units
+    - name: Apply systemd and NetworkManager reloads immediately
+      ansible.builtin.meta: flush_handlers
+
+    # 6. Enable and start scanner services
+    - name: Enable and start spybot-eth.timer
+      ansible.builtin.systemd:
+        name: spybot-eth.timer
+        enabled: true
+        state: started
+
+    - name: Enable and start scanner & web services
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - spybot-wifi.service
+        - spybot-ble.service
+        - spybot-web.service
+
+    # 7. Ensure mDNS, Bluetooth, NetworkManager bindings, and GPS daemon packages are installed
+    - name: Install system packages (avahi, bluez, NM bindings, gpsd)
+      ansible.builtin.apt:
+        name:
+          - avahi-daemon
+          - bluez
+          - python3-dbus
+          - python3-gi
+          - gpsd
+          - gpsd-clients
+        state: present
+        update_cache: true
+
+    - name: Ensure spybot user is in bluetooth group for passive BLE access
+      ansible.builtin.user:
+        name: spybot
+        groups: bluetooth
+        append: true
+
+    - name: Unblock Bluetooth via rfkill
+      ansible.builtin.command:
+        cmd: rfkill unblock bluetooth
+      changed_when: false
+
+    - name: Ensure avahi-daemon and bluetooth services are enabled and running
+      ansible.builtin.systemd:
+        name: "{{ item }}"
+        enabled: true
+        state: started
+      loop:
+        - avahi-daemon
+        - bluetooth
+
+    # 8. Configure gpsd for USB GPS auto-detection and continuous polling
+    - name: Configure /etc/default/gpsd
+      ansible.builtin.copy:
+        dest: /etc/default/gpsd
+        content: |
+          START_DAEMON="true"
+          USBAUTO="true"
+          DEVICES="/dev/ttyACM0"
+          GPSD_OPTIONS="-n"
+        mode: "0644"
+      notify: Restart gpsd
+
+    - name: Enable and start gpsd
+      ansible.builtin.systemd:
+        name: gpsd
+        enabled: true
+        state: started
+
+    # 9. Configure Phone Hotspot on wlan0 with MAC randomization and failover priority
+    - name: Add Phone Hotspot Wi-Fi profile on wlan0
+      community.general.nmcli:
+        conn_name: phone-hotspot
+        ifname: wlan0
+        type: wifi
+        ssid: "{{ vault_phone_hotspot_ssid }}"
+        wifi_sec:
+          key-mgmt: wpa-psk
+          psk: "{{ vault_phone_hotspot_psk }}"
+        wifi:
+          cloned-mac-address: stable
+        autoconnect: true
+        conn_reload: true
+        state: present
+      no_log: true
+
+    - name: Tune phone-hotspot for infinite retries and fast roaming
+      ansible.builtin.command:
+        cmd: >
+          nmcli connection modify phone-hotspot
+          connection.autoconnect-priority 50
+          connection.autoconnect-retries 0
+          802-11-wireless.bssid ""
+      changed_when: false
+
+    # 10. Install Python scanner & web dependencies in venv
+    - name: Install Python dependencies in venv
+      ansible.builtin.pip:
+        name:
+          - fastapi
+          - uvicorn
+          - bleak
+          - mac-vendor-lookup
+        virtualenv: "{{ venv_dir }}"
+        virtualenv_command: python -m venv
+        
+    - name: Ensure data directory is group-writable by spybot
+      ansible.builtin.file:
+        path: "{{ app_dir }}/data"
+        state: directory
+        owner: root
+        group: spybot
+        mode: "2775"
+
+    - name: Ensure existing SQLite database files are group-writable by spybot
+      ansible.builtin.shell: |
+        chown root:spybot {{ app_dir }}/data/scans.db* 2>/dev/null || true
+        chmod 664 {{ app_dir }}/data/scans.db* 2>/dev/null || true
+      changed_when: false
+
+  handlers:
+    - name: Reload NetworkManager
+      ansible.builtin.systemd:
+        name: NetworkManager
+        state: reloaded
+
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Restart gpsd
+      ansible.builtin.systemd:
+        name: gpsd
+        state: restarted
+
+    - name: Restart wifi scanner
+      ansible.builtin.systemd:
+        name: spybot-wifi.service
+        state: restarted
+
+    - name: Restart ble scanner
+      ansible.builtin.systemd:
+        name: spybot-ble.service
+        state: restarted
+
+    - name: Restart web dashboard
+      ansible.builtin.systemd:
+        name: spybot-web.service
+        state: restarted

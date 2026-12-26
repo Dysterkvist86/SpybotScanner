@@ -1,0 +1,26 @@
+[Unit]
+Description=Spybot Passive 802.11 Wi-Fi Scanner
+After=network.target sys-subsystem-net-devices-wlan1.device
+Wants=sys-subsystem-net-devices-wlan1.device
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/home/spybot/spybot-scanner
+
+#Ensure wlan1 is in monitor mode before starting the sniffer
+ExecStartPre=/usr/sbin/ip link set wlan1 down
+ExecStartPre=/usr/sbin/iw dev wlan1 set type monitor
+ExecStartPre=/usr/sbin/ip link set wlan1 up
+
+ExecStart=/home/spybot/spybot-scanner/venv/bin/python -m scanner.wifi_scanner
+
+#Send SIGINT so wifi_scanner triggers its graceful buffer flush
+KillSignal=SIGINT
+TimeoutStopSec=15
+
+Restart=always
+RestartSec=15
+
+[Install]
+WantedBy=multi-user.target

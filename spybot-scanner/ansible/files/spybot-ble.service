@@ -1,0 +1,19 @@
+[Unit]
+Description=Spybot Passive BLE Scanner
+After=network.target bluetooth.service gpsd.service
+Wants=bluetooth.service gpsd.service
+
+[Service]
+Type=simple
+User=spybot
+Group=spybot
+SupplementaryGroups=bluetooth
+UMask=0002
+WorkingDirectory=/home/spybot/spybot-scanner
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/home/spybot/spybot-scanner/venv/bin/python -m scanner.ble_scanner
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

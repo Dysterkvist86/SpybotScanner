@@ -1,0 +1,10 @@
+[Unit]
+Description=Run Spybot Lan Scanner Periodically
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=3min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target

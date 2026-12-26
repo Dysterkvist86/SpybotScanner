@@ -1,0 +1,15 @@
+[Unit]
+Description=Spybot Live Web Dashboard (FastAPI)
+After=local-fs.target
+
+[Service]
+Type=simple
+User=spybot
+Group=spybot
+WorkingDirectory=/home/spybot/spybot-scanner
+ExecStart=/home/spybot/spybot-scanner/venv/bin/uvicorn scanner.liveview:app --host 0.0.0.0 --port 8000
+Restart=always
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

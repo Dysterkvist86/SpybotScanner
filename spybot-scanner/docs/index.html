@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Probe Droid RXK-33 // Multi-Spectrum Network Recon & Telemetry Node</title>
+  <style>
+    :root {
+      --bg-void: #08090c;
+      --bg-panel: #0f1218;
+      --bg-panel-alt: #141922;
+      --border-dim: #232a38;
+      --border-crimson: #6e1826;
+      --crimson: #e62e4d;
+      --crimson-glow: rgba(230, 46, 77, 0.22);
+      --cyan: #2de2e6;
+      --cyan-dim: #178a8d;
+      --cyan-glow: rgba(45, 226, 230, 0.16);
+      --amber: #f59e0b;
+      --green: #10b981;
+      --text-main: #e2e8f0;
+      --text-muted: #8b9bb4;
+      --font-mono: 'Cascadia Code', 'Fira Code', 'JetBrains Mono', Consolas, monospace;
+      --font-sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background-color: var(--bg-void);
+      background-image:
+        radial-gradient(circle at 15% 10%, rgba(110, 24, 38, 0.18), transparent 40%),
+        radial-gradient(circle at 85% 80%, rgba(23, 138, 141, 0.12), transparent 45%),
+        linear-gradient(rgba(35, 42, 56, 0.22) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(35, 42, 56, 0.22) 1px, transparent 1px);
+      background-size: 100% 100%, 100% 100%, 32px 32px, 32px 32px;
+      color: var(--text-main);
+      font-family: var(--font-sans);
+      line-height: 1.6;
+    }
+
+    a { color: var(--cyan); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    /* Top Status Bar */
+    .sys-bar {
+      background: #050608;
+      border-bottom: 1px solid var(--border-crimson);
+      padding: 8px 24px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      position: sticky;
+      top: 0;
+      z-index: 100;
+    }
+
+    .sys-status { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+    .pulse-dot {
+      display: inline-block;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--cyan);
+      box-shadow: 0 0 8px var(--cyan);
+      margin-right: 6px;
+    }
+    .tag-opsec {
+      color: var(--amber);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      background: rgba(245, 158, 11, 0.08);
+      padding: 2px 8px;
+      border-radius: 3px;
+    }
+
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+
+    /* Hero */
+    .hero {
+      border: 1px solid var(--border-crimson);
+      background: linear-gradient(145deg, rgba(15, 18, 24, 0.96), rgba(22, 13, 18, 0.92));
+      box-shadow: 0 0 35px var(--crimson-glow);
+      padding: 36px;
+      border-radius: 4px;
+      margin-bottom: 36px;
+      position: relative;
+    }
+
+    .hero::before {
+      content: "Probe Droid RXK-33 // IMPERIAL RECON TERMINAL // FIELD NODE";
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      letter-spacing: 0.14em;
+      color: var(--crimson);
+      display: block;
+      margin-bottom: 10px;
+    }
+
+    h1 {
+      font-family: var(--font-mono);
+      font-size: clamp(1.9rem, 4vw, 2.7rem);
+      color: #fff;
+      letter-spacing: -0.02em;
+      margin-bottom: 12px;
+    }
+
+    h1 span { color: var(--cyan); }
+
+    .hero p {
+      color: var(--text-muted);
+      max-width: 780px;
+      font-size: 1.05rem;
+      margin-bottom: 24px;
+    }
+
+    .btn-row { display: flex; gap: 14px; flex-wrap: wrap; }
+
+    .btn {
+      font-family: var(--font-mono);
+      font-size: 0.88rem;
+      padding: 10px 18px;
+      border-radius: 3px;
+      border: 1px solid var(--cyan);
+      background: rgba(45, 226, 230, 0.1);
+      color: var(--cyan);
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .btn:hover {
+      background: var(--cyan);
+      color: #050608;
+      text-decoration: none;
+      box-shadow: 0 0 18px var(--cyan-glow);
+    }
+
+    .btn-crimson {
+      border-color: var(--crimson);
+      background: rgba(230, 46, 77, 0.12);
+      color: #ff6b84;
+    }
+
+    .btn-crimson:hover {
+      background: var(--crimson);
+      color: #fff;
+      box-shadow: 0 0 18px var(--crimson-glow);
+    }
+
+    /* Section Headings */
+    .sec-title {
+      font-family: var(--font-mono);
+      font-size: 1.15rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--cyan);
+      border-left: 3px solid var(--crimson);
+      padding-left: 12px;
+      margin: 44px 0 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .sec-title small {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      letter-spacing: 0.04em;
+    }
+
+    /* Capability Grid */
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      padding: 22px;
+      border-radius: 4px;
+      transition: border-color 0.2s ease;
+    }
+
+    .card:hover { border-color: var(--cyan-dim); }
+
+    .card-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      font-family: var(--font-mono);
+    }
+
+    .card-head h3 { font-size: 1rem; color: #fff; }
+    .badge {
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 2px;
+      background: var(--bg-panel-alt);
+      border: 1px solid var(--border-crimson);
+      color: var(--crimson);
+    }
+
+    .card p { font-size: 0.92rem; color: var(--text-muted); margin-bottom: 14px; }
+
+    .card ul {
+      list-style: none;
+      font-size: 0.86rem;
+      color: var(--text-main);
+    }
+
+    .card ul li {
+      padding-left: 14px;
+      position: relative;
+      margin-bottom: 6px;
+    }
+
+    .card ul li::before {
+      content: "›";
+      position: absolute;
+      left: 0;
+      color: var(--cyan);
+      font-weight: bold;
+    }
+
+    /* Architecture Diagram Box */
+    .arch-box {
+      background: #07080b;
+      border: 1px solid var(--border-dim);
+      border-top: 2px solid var(--cyan);
+      padding: 24px;
+      border-radius: 4px;
+      overflow-x: auto;
+    }
+
+    .arch-grid {
+      display: grid;
+      grid-template-columns: 1.1fr auto 1.2fr auto 1fr;
+      gap: 16px;
+      align-items: center;
+      min-width: 760px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+    }
+
+    .arch-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .node {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      padding: 10px 12px;
+      border-radius: 3px;
+    }
+
+    .node strong { display: block; color: var(--cyan); font-size: 0.84rem; }
+    .node span { color: var(--text-muted); font-size: 0.75rem; }
+    .node.core { border-color: var(--crimson); background: rgba(110, 24, 38, 0.16); }
+    .node.core strong { color: #ff6b84; }
+
+    .arrow {
+      text-align: center;
+      color: var(--crimson);
+      font-size: 1.2rem;
+      font-weight: bold;
+    }
+
+    /* Interactive Telemetry Preview Tabs */
+    .tabs {
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid var(--border-dim);
+      margin-bottom: 0;
+      flex-wrap: wrap;
+    }
+
+    .tab-btn {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      background: var(--bg-panel);
+      color: var(--text-muted);
+      border: 1px solid var(--border-dim);
+      border-bottom: none;
+      padding: 9px 16px;
+      cursor: pointer;
+      border-radius: 3px 3px 0 0;
+    }
+
+    .tab-btn.active {
+      background: #07080b;
+      color: var(--cyan);
+      border-color: var(--cyan-dim);
+    }
+
+    .tab-pane {
+      display: none;
+      background: #07080b;
+      border: 1px solid var(--cyan-dim);
+      padding: 20px;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      overflow-x: auto;
+    }
+
+    .tab-pane.active { display: block; }
+
+    table { width: 100%; border-collapse: collapse; text-align: left; }
+    th {
+      color: var(--crimson);
+      border-bottom: 1px solid var(--border-dim);
+      padding: 8px 10px;
+      font-size: 0.76rem;
+      text-transform: uppercase;
+    }
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(35, 42, 56, 0.5);
+      color: var(--text-main);
+    }
+    .pill-warn { color: var(--amber); }
+    .pill-ok { color: var(--green); }
+    .pill-cyan { color: var(--cyan); }
+
+    /* Screenshots */
+    .shot-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+      gap: 20px;
+    }
+
+    .shot-frame {
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      border-radius: 4px;
+      overflow: hidden;
+    }
+
+    .shot-bar {
+      background: #050608;
+      padding: 8px 14px;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      border-bottom: 1px solid var(--border-dim);
+      display: flex;
+      justify-content: space-between;
+    }
+
+    .shot-frame img {
+      width: 100%;
+      display: block;
+      min-height: 240px;
+      object-fit: cover;
+      background: #0b0e14;
+    }
+
+    .shot-placeholder {
+      padding: 64px 24px;
+      text-align: center;
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--text-muted);
+      background: repeating-linear-gradient(
+        -45deg,
+        #0b0e14,
+        #0b0e14 10px,
+        #0f131b 10px,
+        #0f131b 20px
+      );
+    }
+
+    /* Roadmap */
+    .roadmap-item {
+      display: flex;
+      gap: 14px;
+      align-items: flex-start;
+      padding: 14px 18px;
+      background: var(--bg-panel);
+      border: 1px solid var(--border-dim);
+      margin-bottom: 10px;
+      border-radius: 3px;
+    }
+
+    .status-tag {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      padding: 3px 8px;
+      border-radius: 2px;
+      white-space: nowrap;
+      margin-top: 2px;
+    }
+    .st-live { background: rgba(16, 185, 129, 0.14); color: var(--green); border: 1px solid rgba(16, 185, 129, 0.4); }
+    .st-next { background: rgba(45, 226, 230, 0.12); color: var(--cyan); border: 1px solid rgba(45, 226, 230, 0.35); }
+
+    footer {
+      margin-top: 64px;
+      padding-top: 24px;
+      border-top: 1px solid var(--border-dim);
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      color: var(--text-muted);
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Top Telemetry Bar -->
+  <div class="sys-bar">
+    <div class="sys-status">
+      <span><span class="pulse-dot"></span>NODE: Probe Droid RXJ-33</span>
+      <span>SENSORS: 802.11 MON | BLE | ETH | GNSS</span>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <!-- Hero -->
+    <section class="hero">
+      <h1>Probe Droid RXJ-33</h1>
+      <p>
+        This is a WIP student project and almost certainly contains mistakes and glaring security issues, but hopefully they will get fixed as I progress thought it.<br><br>
+        Portable, headless multi-spectrum network reconnaissance and RF telemetry platform built on Raspberry Pi 4.
+        Captures 802.11 monitor frames, passive BLE advertisements, and active Ethernet/ARP telemetry, correlates emitters with
+        GPS coordinates via RSSI-weighted triangulation, and renders an offline-capable tactical console.
+      </p>
+      <div class="btn-row">
+        <a class="btn" href="https://github.com/Dysterkvist86/SpybotScanner" target="_blank" rel="noopener">View Source on GitHub</a>
+        <a class="btn btn-crimson" href="#architecture">System Architecture</a>
+        <a class="btn" href="#telemetry">Sample Telemetry</a>
+      </div>
+    </section>
+
+    <!-- Core Sensor Modules -->
+    <div class="sec-title">
+      <span>01 // Sensor &amp; Detection Modules</span>
+      <small>Python 3 • Scapy • Bleak • SQLite WAL</small>
+    </div>
+
+    <div class="grid-3">
+      <div class="card">
+        <div class="card-head">
+          <h3>802.11 Monitor Sniffer</h3>
+          <span class="badge">wlan1</span>
+        </div>
+        <p>Multi-band channel-hopping packet capture decoding wireless security posture and client fingerprinting traits.</p>
+        <ul>
+          <li>Decodes RSN IEs (Open, WEP, WPA2, WPA3-SAE, PMF)</li>
+          <li>Flags randomized client MACs (<code>2/6/A/E</code> nibble)</li>
+          <li>Resolves hidden SSIDs from probe responses</li>
+          <li>OUI hardware vendor correlation</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Active LAN Enumerator</h3>
+          <span class="badge">eth0</span>
+        </div>
+        <p>Scheduled <code>systemd</code> timer sweeps mapping local subnets, exposed services, and device banners.</p>
+        <ul>
+          <li>ARP host discovery across target subnets</li>
+          <li>Concurrent TCP port &amp; SSH banner grabbing</li>
+          <li>HTTP/HTTPS <code>&lt;title&gt;</code> scraping</li>
+          <li>UPnP/SSDP discovery &amp; TFTP probing</li>
+        </ul>
+      </div>
+
+      <div class="card">
+        <div class="card-head">
+          <h3>Passive BLE &amp; GNSS</h3>
+          <span class="badge">hci0 / ttyACM0</span>
+        </div>
+        <p>Asynchronous Bluetooth advertisement decoding paired with filtered GPS positioning and indoor triangulation.</p>
+        <ul>
+          <li>Decodes Apple Continuity / AirTag, Fast Pair, Tile</li>
+          <li><code>gpsd</code> socket client with 45 m accuracy gate &amp; EMA smoothing</li>
+          <li>RSSI-weighted running centroids in SQLite</li>
+          <li>350 m home geofence &amp; SSID redaction mode</li>
+        </ul>
+      </div>
+    </div>
+
+    <!-- System Architecture -->
+    <div class="sec-title" id="architecture">
+      <span>02 // Pipeline &amp; Infrastructure Architecture</span>
+      <small>Declarative Deployment via Ansible</small>
+    </div>
+
+    <div class="arch-box">
+      <div class="arch-grid">
+        <div class="arch-col">
+          <div class="node"><strong>wlan1 (USB Monitor)</strong><span>wifi_scanner.py • Scapy 802.11</span></div>
+          <div class="node"><strong>hci0 (Onboard BLE)</strong><span>ble_scanner.py • Bleak Async</span></div>
+          <div class="node"><strong>eth0 (Gigabit LAN)</strong><span>eth_scanner.py • systemd timer</span></div>
+          <div class="node"><strong>/dev/ttyACM0 (u-blox 7)</strong><span>gpsd → gps_client.py (EMA)</span></div>
+        </div>
+        <div class="arrow">➔</div>
+        <div class="arch-col">
+          <div class="node core">
+            <strong>SQLite Storage (WAL Mode)</strong>
+            <span>tables: devices, wifi_sightings, ble_sightings, gps_track • RSSI centroids</span>
+          </div>
+          <div class="node">
+            <strong>Ansible + Vault (WSL2)</strong>
+            <span>Idempotent playbooks, systemd units, NetworkManager failover &amp; secrets</span>
+          </div>
+        </div>
+        <div class="arrow">➔</div>
+        <div class="arch-col">
+          <div class="node">
+            <strong>liveview.py (FastAPI)</strong>
+            <span>Port 8000 • Offline Leaflet Map, search/sort</span>
+          </div>
+          <div class="node">
+            <strong>wlan0 Failover Link</strong>
+            <span>Home Wi-Fi + automatic phone hotspot profile</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Interactive Sample Telemetry -->
+    <div class="sec-title" id="telemetry">
+      <span>03 // Sample Decoded Telemetry (Redacted Demo View)</span>
+      <small>Click tabs to inspect collector schemas</small>
+    </div>
+
+    <div class="tabs">
+      <button class="tab-btn active" onclick="openTab(event, 'tab-wifi')">802.11 Beacons &amp; Security IEs</button>
+      <button class="tab-btn" onclick="openTab(event, 'tab-lan')">LAN Targets &amp; Banners</button>
+      <button class="tab-btn" onclick="openTab(event, 'tab-ble')">BLE Manufacturer Payloads</button>
+    </div>
+
+    <div id="tab-wifi" class="tab-pane active">
+      <table>
+        <thead>
+          <tr>
+            <th>BSSID</th>
+            <th>SSID</th>
+            <th>CH</th>
+            <th>RSSI</th>
+            <th>Security / PMF</th>
+            <th>Vendor / Flags</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>[REDACTED-HOME]</code></td>
+            <td><code>[HOME-NET-01]</code></td>
+            <td>36</td>
+            <td>-48 dBm</td>
+            <td class="pill-ok">WPA3-SAE / PMF-REQ</td>
+            <td>Ubiquiti Inc. • Geofenced</td>
+          </tr>
+          <tr>
+            <td><code>00:1A:2B:8F:1C:44</code></td>
+            <td><code>Corp-Guest-WiFi</code></td>
+            <td>6</td>
+            <td>-64 dBm</td>
+            <td class="pill-cyan">WPA2-PSK / PMF-OPT</td>
+            <td>Cisco Meraki</td>
+          </tr>
+          <tr>
+            <td><code>4E:91:02:AA:7B:19</code></td>
+            <td><code>&lt;Hidden SSID -&gt; FieldOps&gt;</code></td>
+            <td>11</td>
+            <td>-71 dBm</td>
+            <td class="pill-warn">WPA2-PSK / NO-PMF</td>
+            <td>Randomized MAC • Probe Resolved</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div id="tab-lan" class="tab-pane">
+      <table>
+        <thead>
+          <tr>
+            <th>IPv4</th>
+            <th>MAC / OUI</th>
+            <th>Open Ports</th>
+            <th>Service / Banner Fingerprint</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>10.20.0.1</code></td>
+            <td><code>74:83:C2:xx:xx:xx</code> (Ubiquiti)</td>
+            <td>22, 80, 443</td>
+            <td>SSH-2.0-OpenSSH_9.2 • HTTP Title: <code>UniFi Gateway</code></td>
+          </tr>
+          <tr>
+            <td><code>10.20.0.14</code></td>
+            <td><code>B8:27:EB:xx:xx:xx</code> (Raspberry Pi)</td>
+            <td>22, 8000</td>
+            <td>SSH-2.0-OpenSSH_9.2p1 Debian • HTTP Title: <code>IIS-95 Recon</code></td>
+          </tr>
+          <tr>
+            <td><code>10.20.0.42</code></td>
+            <td><code>00:11:32:xx:xx:xx</code> (Synology)</td>
+            <td>22, 5000, 5001</td>
+            <td>UPnP/SSDP Announced • HTTP Title: <code>DiskStation</code></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div id="tab-ble" class="tab-pane">
+      <table>
+        <thead>
+          <tr>
+            <th>BLE Address</th>
+            <th>SIG Company ID</th>
+            <th>Decoded Payload Type</th>
+            <th>Best RSSI</th>
+            <th>Triangulation Samples</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><code>6F:22:9A:11:04:E8</code></td>
+            <td><code>0x004C</code> (Apple, Inc.)</td>
+            <td class="pill-cyan">Find My / AirTag Offline Finding</td>
+            <td>-59 dBm</td>
+            <td>18 fixes (centroid converged)</td>
+          </tr>
+          <tr>
+            <td><code>52:81:C0:4D:99:12</code></td>
+            <td><code>0x00E0</code> (Google)</td>
+            <td>Fast Pair Model Broadcast</td>
+            <td>-74 dBm</td>
+            <td>6 fixes</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Tactical Console Screenshots -->
+    <div class="sec-title">
+      <span>04 // Tactical Web Console (IIS-95 Interface)</span>
+      <small>Offline Leaflet + Dark-Slate Tiles</small>
+    </div>
+
+    <div class="shot-grid">
+      <div class="shot-frame">
+        <div class="shot-bar">
+          <span>VIEW: TACTICAL MAP &amp; RSSI CENTROIDS</span>
+          <span>DEMO MODE: ON</span>
+        </div>
+        <img src="assets/tactical-map.png" alt="Tactical Map View"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+        <div class="shot-placeholder" style="display:none;">
+          [ Add screenshot at <code>docs/assets/tactical-map.png</code> ]<br/><br/>
+        </div>
+      </div>
+
+      <div class="shot-frame">
+        <div class="shot-bar">
+          <span>VIEW: LIVE TELEMETRY &amp; 802.11 DECODER</span>
+          <span>PORT 8000</span>
+        </div>
+        <img src="assets/wifi-table.png" alt="Wi-Fi Telemetry Table"
+             onerror="this.style.display='none'; this.nextElementSibling.style.display='block';" />
+        <div class="shot-placeholder" style="display:none;">
+          [ Add screenshot at <code>docs/assets/wifi-table.png</code> ]<br/><br/>
+          Capture the Beacons / APs &amp; Probe Clients table with RSN security decoding visible.
+        </div>
+      </div>
+    </div>
+
+    <!-- Detection Engineering Roadmap -->
+    <div class="sec-title">
+      <span>05 // Active Detection Engineering Roadmap</span>
+      <small>SOC / SIEM Evolution</small>
+    </div>
+
+    <div class="roadmap-item">
+      <span class="status-tag st-next">IN PROGRESS</span>
+      <div>
+        <strong>BLE Scanner</strong><br/>
+        <span style="color: var(--text-muted); font-size: 0.9rem;">
+          WIP
+        </span>
+      </div>
+    </div>
+
+    <div class="roadmap-item">
+      <span class="status-tag st-next">PLANNED</span>
+      <div>
+        <strong>Wazuh SIEM Forwarding Pipeline &amp; Custom Detection Rules</strong><br/>
+        <span style="color: var(--text-muted); font-size: 0.9rem;">
+          Streaming structured JSON alerts from the Pi sensor node to a Proxmox-hosted Wazuh SIEM instance for rule correlation, alert triage, and Suricata IDS integration.
+        </span>
+      </div>
+    </div>
+
+    <footer>
+      <span>spybot-scanner // Built for defensive security research &amp; network visibility</span>
+      <span><a href="https://github.com/Dysterkvist86/SpyScanner" target="_blank" rel="noopener">GitHub Repository</a></span>
+    </footer>
+
+  </div>
+
+  <script>
+    function openTab(evt, tabId) {
+      document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(tabId).classList.add('active');
+      evt.currentTarget.classList.add('active');
+    }
+  </script>
+</body>
+</html>

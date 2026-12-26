@@ -1,0 +1,10 @@
+[Unit]
+Description=Spybot Active LAN Scanner
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+WorkingDirectory=/home/spybot/spybot-scanner
+ExecStart=/home/spybot/spybot-scanner/venv/bin/python -m scanner.eth_scanner
