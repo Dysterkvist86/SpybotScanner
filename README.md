@@ -8,7 +8,7 @@
 [FastAPI](https://tiangolo.com)
 [Raspberry PI 4B](https://raspberrypi.com)
 
-> **Live Visual Showcase & Architecture Walkthrough:** [View Project Page on GitHub Pages](dysterkvist86.github.io)
+> **Live Visual Showcase & Architecture Walkthrough:** [View Project Page on GitHub Pages](https://dysterkvist86.github.io/SpybotScanner/)
 
 ---
 
