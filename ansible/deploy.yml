@@ -47,7 +47,7 @@
     # 2. Copy python scanner package from Windows to the Pi
     - name: Copy scanner Python code
       ansible.builtin.copy:
-        src: /mnt/d/Jottacloud/Development/NetworkScanner/spybot-scanner/scanner/
+        src: /mnt/d/Jottacloud/Development/SpybotScanner/scanner/
         dest: "{{ app_dir }}/scanner/"
         owner: spybot
         group: spybot
@@ -165,6 +165,21 @@
         state: started
 
     # 9. Configure Phone Hotspot on wlan0 with MAC randomization and failover priority
+    - name: Configure Home Wi-Fi profile on wlan0
+      community.general.nmcli:
+        conn_name: home-wifi
+        ifname: wlan0
+        type: wifi
+        ssid: "{{ vault_home_wifi_ssid }}"
+        wifi_sec:
+          key-mgmt: wpa-psk
+          psk: "{{ vault_home_wifi_psk }}"
+        wifi:
+          powersave: 2
+        autoconnect: true
+        autoconnect_priority: 100
+        state: present
+
     - name: Add Phone Hotspot Wi-Fi profile on wlan0
       community.general.nmcli:
         conn_name: phone-hotspot
@@ -189,6 +204,41 @@
           connection.autoconnect-retries 0
           802-11-wireless.bssid ""
       changed_when: false
+
+    # ---------------------------------------------------------
+    # WireGuard Split-Tunnel Overlay (wg0)
+    # ---------------------------------------------------------
+    - name: Install WireGuard
+      ansible.builtin.apt:
+        name:
+          - wireguard
+          - ufw
+        state: present
+        update_cache: true
+
+    - name: Deploy /etc/wireguard/wg0.conf
+      ansible.builtin.copy:
+        dest: /etc/wireguard/wg0.conf
+        owner: root
+        group: root
+        mode: "0600"
+        content: |
+          [Interface]
+          PrivateKey = {{ vault_wg_private_key }}
+          Address = {{ vault_wg_address }}
+
+          [Peer]
+          PublicKey = {{ vault_wg_server_pubkey }}
+          Endpoint = {{ vault_wg_endpoint }}
+          AllowedIPs = {{ vault_wg_allowed_ips }}
+          PersistentKeepalive = 25
+      notify: Restart wireguard
+
+    - name: Enable and start wg-quick@wg0
+      ansible.builtin.systemd:
+        name: wg-quick@wg0
+        enabled: true
+        state: started
 
     # 10. Install Python scanner & web dependencies in venv
     - name: Install Python dependencies in venv
@@ -228,6 +278,11 @@
     - name: Restart gpsd
       ansible.builtin.systemd:
         name: gpsd
+        state: restarted
+
+    - name: Restart wireguard
+      ansible.builtin.systemd:
+        name: wg-quick@wg0
         state: restarted
 
     - name: Restart wifi scanner
