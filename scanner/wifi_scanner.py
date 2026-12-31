@@ -12,6 +12,7 @@ IFACE = "wlan1"
 FLUSH_INTERVAL = 60
 TRACK_INTERVAL = 15  # Seconds between gps_track breadcrumbs while moving/fixed
 
+AKM_OWE = {0x12}
 AKM_WPA3 = {0x08, 0x09, 0x0B, 0x0C, 0x0D}
 AKM_ENTERPRISE = {0x01, 0x03, 0x05, 0x0C, 0x0D}
 AKM_PERSONAL = {0x02, 0x04, 0x06, 0x08, 0x09}
@@ -20,6 +21,7 @@ buffer_lock = threading.Lock()
 ram_buffer = {}
 hidden_aps = set()
 resolved_aps = {}
+cleartext_bssids = set()  # BSSIDs observed passing unencrypted 802.11 data frames
 stop_event = threading.Event()
 stop_hopping = threading.Event()
 mac_lookup = MacLookup()
@@ -147,7 +149,13 @@ def compute_ie_fingerprint(pkt) -> tuple[str, str]:
     return fp_hash, fp_label
 
 
-def get_security(pkt):
+def _apply_cleartext_badge(sec_label: str, bssid: str) -> str:
+    if bssid in cleartext_bssids and sec_label.startswith("Open") and "[CLEARTEXT-DATA]" not in sec_label:
+        return f"{sec_label} [CLEARTEXT-DATA]"
+    return sec_label
+
+
+def get_security(pkt, bssid: str = ""):
     if pkt.haslayer(Dot11Beacon):
         cap = int(pkt[Dot11Beacon].cap)
     elif pkt.haslayer(Dot11ProbeResp):
@@ -159,11 +167,13 @@ def get_security(pkt):
     crypto = set()
     auth_modes = set()
     pmf_status = None
+    has_owe_transition = False
+    has_interworking = False
 
     for layer in pkt.iterpayloads():
         if isinstance(layer, Dot11Elt):
+            info = bytes(layer.info or b"")
             if layer.ID == 48:
-                info = layer.info
                 if len(info) >= 8:
                     offset = 6
                     pairwise_count = struct.unpack_from("<H", info, offset)[0]
@@ -178,7 +188,13 @@ def get_security(pkt):
                                 oui = info[offset:offset + 3]
                                 suite_type = info[offset + 3]
                                 if oui == b"\x00\x0f\xac":
-                                    crypto.add("WPA3" if suite_type in AKM_WPA3 else "WPA2")
+                                    if suite_type in AKM_OWE:
+                                        crypto.add("OWE")
+                                    elif suite_type in AKM_WPA3:
+                                        crypto.add("WPA3")
+                                    else:
+                                        crypto.add("WPA2")
+
                                     if suite_type in AKM_ENTERPRISE:
                                         auth_modes.add("Enterprise")
                                     elif suite_type in AKM_PERSONAL:
@@ -199,11 +215,25 @@ def get_security(pkt):
                 if not crypto:
                     crypto.add("WPA2")
 
-            elif layer.ID == 221 and layer.info.startswith(b"\x00P\xf2\x01"):
-                crypto.add("WPA")
+            elif layer.ID == 221:
+                if info.startswith(b"\x00P\xf2\x01"):
+                    crypto.add("WPA")
+                elif info.startswith(b"\x50\x6f\x9a\x1c"):
+                    has_owe_transition = True
+
+            elif layer.ID == 107:
+                has_interworking = True
 
     if not crypto:
-        return "WEP" if has_privacy else "Open"
+        if has_privacy:
+            return "WEP"
+        open_tags = []
+        if has_owe_transition:
+            open_tags.append("OWE-Transition")
+        if has_interworking:
+            open_tags.append("Hotspot2.0")
+        base_open = f"Open ({', '.join(open_tags)})" if open_tags else "Open"
+        return _apply_cleartext_badge(base_open, bssid)
 
     sec_label = "/".join(sorted(crypto))
     if auth_modes:
@@ -211,6 +241,41 @@ def get_security(pkt):
     if pmf_status:
         return f"{sec_label} ({pmf_status})"
     return sec_label
+
+
+def _extract_data_bssid(dot11) -> str | None:
+    """Resolve the AP BSSID from an 802.11 Data frame using ToDS / FromDS flags."""
+    to_ds = bool(dot11.FCfield & 0x01)
+    from_ds = bool(dot11.FCfield & 0x02)
+    if to_ds and not from_ds:
+        return dot11.addr1  # Client -> AP
+    if from_ds and not to_ds:
+        return dot11.addr2  # AP -> Client
+    return None
+
+
+def _handle_data_frame(pkt):
+    dot11 = pkt[Dot11]
+    # Check Protected Frame bit (0x40); 0 means unencrypted payload over the air
+    if bool(dot11.FCfield & 0x40):
+        return
+
+    bssid = _extract_data_bssid(dot11)
+    if not bssid or bssid == "ff:ff:ff:ff:ff:ff":
+        return
+
+    with buffer_lock:
+        is_new = bssid not in cleartext_bssids
+        cleartext_bssids.add(bssid)
+
+        # Promote any buffered Open AP entry for this BSSID immediately
+        for (kind, mac, ssid), entry in ram_buffer.items():
+            if kind == "AP" and mac == bssid:
+                updated = _apply_cleartext_badge(entry["security"], bssid)
+                if updated != entry["security"]:
+                    entry["security"] = updated
+                    if is_new:
+                        print(f"[CLEARTEXT] Confirmed unencrypted data on {bssid} ({ssid}) -> {updated}")
 
 
 def _rssi_weight(rssi) -> float:
@@ -238,6 +303,14 @@ def _update_entry_with_fix(entry, rssi, fix):
 
 
 def handle_pkt(pkt):
+    if not pkt.haslayer(Dot11):
+        return
+
+    # Passive verification of unencrypted 802.11 Data frames (type == 2)
+    if pkt[Dot11].type == 2:
+        _handle_data_frame(pkt)
+        return
+
     is_beacon = pkt.haslayer(Dot11Beacon)
     is_probe_resp = pkt.haslayer(Dot11ProbeResp)
     is_probe_req = pkt.haslayer(Dot11ProbeReq)
@@ -257,7 +330,7 @@ def handle_pkt(pkt):
     raw_ssid = ssid_elt.info.decode("utf-8", errors="ignore").strip("\x00").strip() if ssid_elt else ""
     ssid = raw_ssid if raw_ssid else ("<Hidden>" if is_ap else "<Wildcard>")
 
-    security = get_security(pkt) if is_ap else "N/A"
+    security = get_security(pkt, mac) if is_ap else "N/A"
     fp_hash, fp_label = compute_ie_fingerprint(pkt)
     rssi = getattr(pkt, "dBm_AntSignal", None)
     fix = gps.get_fix()
@@ -343,7 +416,13 @@ if __name__ == "__main__":
         sniff(
             iface=IFACE,
             prn=handle_pkt,
-            filter="type mgt subtype beacon or type mgt subtype probe-req or type mgt subtype probe-resp",
+            filter=(
+                "type mgt subtype beacon or "
+                "type mgt subtype probe-req or "
+                "type mgt subtype probe-resp or "
+                "type data subtype data or "
+                "type data subtype qos-data"
+            ),
             store=0
         )
     except KeyboardInterrupt:

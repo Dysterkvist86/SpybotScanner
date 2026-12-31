@@ -193,7 +193,13 @@ def upsert_wifi_sightings(buffer_snapshot):
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(kind, mac, ssid) DO UPDATE SET
                 rssi = COALESCE(excluded.rssi, wifi_sightings.rssi),
-                security = COALESCE(excluded.security, wifi_sightings.security),
+                security = CASE
+                    WHEN wifi_sightings.security LIKE '%[CLEARTEXT-DATA]%'
+                         AND excluded.security LIKE 'Open%'
+                         AND excluded.security NOT LIKE '%[CLEARTEXT-DATA]%'
+                    THEN excluded.security || ' [CLEARTEXT-DATA]'
+                    ELSE COALESCE(excluded.security, wifi_sightings.security)
+                END,
                 fp_hash = COALESCE(NULLIF(excluded.fp_hash, ''), wifi_sightings.fp_hash),
                 fp_label = COALESCE(NULLIF(excluded.fp_label, ''), wifi_sightings.fp_label),
                 sum_w = COALESCE(wifi_sightings.sum_w, 0.0) + COALESCE(excluded.sum_w, 0.0),
